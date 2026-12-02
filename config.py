@@ -8,7 +8,7 @@ No hace falta tocar main.py para personalizar el regalo.
 # Datos básicos
 # ------------------------------------------------------------------
 NOMBRE_ELLA = "mi vida"          # TODO: cámbialo por como la llamas
-NOMBRE_APP = "Mi Minion"
+NOMBRE_APP = "Bob y Reina"
 SALUDO = "¡Papoi!"
 
 # ------------------------------------------------------------------
