@@ -1,0 +1,49 @@
+"""Servidor web: la app de Flet + rutas propias para los avisos push."""
+import asyncio
+import os
+
+import flet as ft
+import flet_web.fastapi as ff
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+import avisos
+import config
+
+
+def crear_app(main, no_cdn=None):
+    if no_cdn is None:      # SIN_CDN=1 sirve el motor gráfico desde el propio servidor (pruebas)
+        no_cdn = bool(os.environ.get("SIN_CDN"))
+    tareas = []
+
+    async def al_arrancar():
+        tareas.append(asyncio.create_task(avisos.bucle_diario()))
+
+    app = ff.FastAPI(on_startup=[al_arrancar])
+
+    @app.get("/api/push/clave")
+    async def clave():
+        return {"clave": avisos.clave_publica(), "activo": avisos.configurado()}
+
+    @app.post("/api/push/suscribir")
+    async def suscribir(peticion: Request):
+        if not avisos.configurado():
+            return JSONResponse({"ok": False, "error": "Faltan las claves VAPID o Google."}, 503)
+        try:
+            sub = await peticion.json()
+            if not sub.get("endpoint"):
+                raise ValueError
+            total = await avisos.guardar_suscripcion(sub)
+        except Exception as e:
+            return JSONResponse({"ok": False, "error": f"No se pudo guardar: {e}"}, 400)
+        return {"ok": True, "total": total}
+
+    @app.get("/api/push/probar")
+    async def probar(clave: str = ""):
+        if clave != config.GOOGLE_SCRIPT_CLAVE.strip() or not clave:
+            return JSONResponse({"ok": False, "error": "Clave incorrecta."}, 403)
+        ok, fallos = await avisos.enviar_a_todos(config.NOMBRE_APP, "Prueba de aviso: ¡funciona! 💛")
+        return {"ok": True, "enviados": ok, "fallos": fallos}
+
+    app.mount("/", ff.app(main, no_cdn=no_cdn))
+    return app

@@ -58,6 +58,9 @@ function doGet(e) {
     if (p.accion === "listar") return respuesta_({ ok: true, eventos: listar_(p) });
     if (p.accion === "crear") return respuesta_({ ok: true, id: crear_(p) });
     if (p.accion === "borrar") return respuesta_({ ok: true, borrado: borrar_(p.id, p.calendario) });
+    if (p.accion === "push_guardar") return respuesta_({ ok: true, total: pushGuardar_(p.sub) });
+    if (p.accion === "push_leer") return respuesta_({ ok: true, subs: pushLeer_(), ultimo: pushUltimo_(p.ultimo) });
+    if (p.accion === "push_quitar") return respuesta_({ ok: true, total: pushQuitar_(p.endpoint) });
     return respuesta_({ ok: false, error: "Acción desconocida." });
   } catch (err) {
     return respuesta_({ ok: false, error: String(err) });
@@ -220,4 +223,32 @@ function borrar_(id, calendarioId) {
   }
   if (serie) serie.deleteEventSeries(); else objeto.deleteEvent();
   return true;
+}
+
+
+// ---------- Avisos push: guarda las suscripciones del móvil (Render gratis no tiene disco) ----------
+function pushLeer_() {
+  var t = PropertiesService.getScriptProperties().getProperty("PUSH_SUBS");
+  return t ? JSON.parse(t) : [];
+}
+function pushEscribir_(lista) {
+  PropertiesService.getScriptProperties().setProperty("PUSH_SUBS", JSON.stringify(lista));
+  return lista.length;
+}
+function pushGuardar_(texto) {
+  var sub = JSON.parse(texto);
+  if (!sub || !sub.endpoint) throw new Error("Suscripción no válida.");
+  var lista = pushLeer_().filter(function (s) { return s.endpoint !== sub.endpoint; });
+  lista.push(sub);
+  if (lista.length > 6) lista = lista.slice(-6);      // como mucho 6 dispositivos
+  return pushEscribir_(lista);
+}
+function pushQuitar_(endpoint) {
+  return pushEscribir_(pushLeer_().filter(function (s) { return s.endpoint !== endpoint; }));
+}
+// Sin parámetro: devuelve la última fecha en que se enviaron avisos; con parámetro: la guarda
+function pushUltimo_(nuevo) {
+  var props = PropertiesService.getScriptProperties();
+  if (nuevo) props.setProperty("PUSH_ULTIMO", String(nuevo));
+  return props.getProperty("PUSH_ULTIMO") || "";
 }

@@ -966,6 +966,13 @@ async def main(page: ft.Page):
     )
 
     # --- pantalla 2: fechas ---
+    async def abrir_avisos(e=None):
+        """Abre la página que pide permiso y activa los avisos (hay que tocar un botón allí)."""
+        try:
+            await lanzador.launch_url("/avisos.html")
+        except Exception:
+            pass
+
     async def abrir_enlace_calendario(fecha):
         url = enlace_google_calendar(fecha, date.today())
         try:
@@ -1375,7 +1382,10 @@ async def main(page: ft.Page):
                         color=reloj.color),
                 bloque_google(),
                 *([bloque_calendarios()] if bloque_calendarios() is not None else []),
-                ft.Button("Añadir fecha o evento", icon=ft.Icons.ADD, on_click=abrir_dialogo_fecha),
+                ft.Row([
+                    ft.Button("Añadir fecha o evento", icon=ft.Icons.ADD, on_click=abrir_dialogo_fecha),
+                    ft.Button("Avisos", icon=ft.Icons.NOTIFICATIONS_ACTIVE, on_click=abrir_avisos),
+                ], alignment=ft.MainAxisAlignment.CENTER, spacing=8, wrap=True),
                 ft.Container(
                     ft.ResponsiveRow([panel_calendario, panel_fechas], spacing=14, run_spacing=14),
                     width=max(300, min((page.width or 400) - 24, 1000)),
@@ -1580,7 +1590,9 @@ if __name__ == "__main__":
     import sys
 
     if os.environ.get("PORT"):
-        ft.run(main, view=None, host="0.0.0.0", port=int(os.environ["PORT"]))
+        import uvicorn
+        import servidor
+        uvicorn.run(servidor.crear_app(main), host="0.0.0.0", port=int(os.environ["PORT"]))
     else:
         vista = ft.AppView.FLET_APP if "--ventana" in sys.argv else ft.AppView.WEB_BROWSER
         ft.run(main, view=vista, port=8550)
