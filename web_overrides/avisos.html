@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Avisos</title>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-192.png">
+<style>
+ body{font-family:-apple-system,Roboto,sans-serif;background:#FFE9A8;margin:0;padding:24px;text-align:center;color:#2B2B2B}
+ img{width:96px;border-radius:22px;margin-top:24px}
+ button{font-size:18px;padding:14px 24px;border:0;border-radius:24px;background:#C2185B;color:#fff;margin:16px 0}
+ a{color:#C2185B} #msg{min-height:3em;font-size:16px}
+</style></head><body>
+<img src="/icons/icon-192.png" alt="">
+<h2>Avisos de fechas especiales</h2>
+<p>Pulsa el botón y acepta el permiso para que Bob te avise en el móvil.</p>
+<button id="b">Activar avisos</button>
+<div id="msg"></div>
+<p><a href="/">← Volver</a></p>
+<script>
+const msg = (t) => document.getElementById("msg").textContent = t;
+const aBytes = (b64) => { const p="=".repeat((4-b64.length%4)%4), s=atob((b64+p).replace(/-/g,"+").replace(/_/g,"/"));
+  return Uint8Array.from([...s].map(c=>c.charCodeAt(0))); };
+document.getElementById("b").onclick = async () => {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      msg("Este navegador no admite avisos. En iPhone hay que abrir la app desde la pantalla de inicio (iOS 16.4 o superior).");
+      return;
+    }
+    const permiso = await Notification.requestPermission();
+    if (permiso !== "granted") { msg("No diste permiso. Puedes cambiarlo en Ajustes > Notificaciones."); return; }
+    const info = await (await fetch("/api/push/clave")).json();
+    if (!info.activo) { msg("El servidor aún no tiene los avisos configurados."); return; }
+    const reg = await navigator.serviceWorker.register("/push-sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aBytes(info.clave) });
+    const r = await fetch("/api/push/suscribir", { method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify(sub) });
+    const j = await r.json();
+    msg(j.ok ? "¡Listo! Avisos activados 💛" : "Error: " + (j.error || r.status));
+  } catch (e) { msg("Algo falló: " + e); }
+};
+</script></body></html>
