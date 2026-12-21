@@ -286,7 +286,7 @@ class PantallaChat:
         # Por eso los controles van en orden inverso (el más nuevo es el primero).
         self.lista = ft.ListView(expand=True, spacing=8, reverse=True,
                                  padding=ft.Padding.symmetric(horizontal=10, vertical=6))
-        self.caja = ft.TextField(hint_text="Escríbele a Bob...", expand=True,
+        self.caja = ft.TextField(hint_text="Escríbele a Bob... (o dicta con el 🎤 del teclado)", expand=True,
                                  border_radius=20, on_submit=self._enviar_click,
                                  shift_enter=True, autofocus=False)
         self.boton = ft.IconButton(icon=ft.Icons.SEND, on_click=self._enviar_click)

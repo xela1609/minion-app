@@ -160,9 +160,15 @@ FRASE_DORMIR = "Buenas noches, {ella}... Zzz..."
 FRASE_DESPERTAR = "¡Buenos días! ¡Papoi!"
 FRASE_INTRO = "Zzz... (tócame para despertarme)"
 
+# --- Voz de Bob (la voz del propio móvil, con el tono subido) ---
+VOZ_TONO = 1.8          # 0.1 grave ... 2 muy agudo (1.8 suena a Minion)
+VOZ_VELOCIDAD = 1.12    # 1 normal; más alto, más rápido
+VOZ_IDIOMA = "es-ES"
+
 # ------------------------------------------------------------------
 # Datos privados: se leen de config_local.py (en tu PC) o de variables de entorno (en el servidor).
 # Orden de prioridad: variables de entorno > config_local.py > lo que ponga arriba.
+
 # ------------------------------------------------------------------
 import os as _os
 

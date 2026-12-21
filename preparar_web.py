@@ -34,5 +34,10 @@ for viejo, nuevo in cambios:
     if viejo not in html:
         print("AVISO: no encontré esto en index.html (¿otra versión de Flet?):", viejo)
     html = html.replace(viejo, nuevo)
+if "voz.js" not in html:      # voz de Bob (ver voz.py)
+    if "</body>" in html:
+        html = html.replace("</body>", '<script src="voz.js"></script>\n</body>', 1)
+    else:
+        print("AVISO: index.html no tiene </body>; no pude añadir voz.js")
 open(ruta, "w", encoding="utf-8").write(html)
 print("Página web personalizada en", destino)

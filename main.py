@@ -8,6 +8,7 @@ Ejecutar en una ventana:    flet run main.py
 import asyncio
 import calendar
 import json
+import uuid
 import re
 import random
 import time
@@ -22,12 +23,15 @@ import calendario
 import chat
 import google_calendar
 from pantalla_recuerdos import PantallaRecuerdos
+import voz
 from efectos_clima import EfectoClima
 from juegos import JuegoMemoria, JuegoPlatanos, JuegoPPT, MenuJuegos
 
 CLAVE_ESTADO = "minion_estado_v1"
 CLAVE_FECHAS = "minion_fechas_v1"
 CLAVE_GOOGLE_SUBIDAS = "minion_google_subidas_v1"
+CLAVE_VOZ_ID = "minion_voz_id_v1"            # identifica este móvil para la voz (lo lee voz.js)
+CLAVE_VOZ_ACTIVA = "minion_voz_v1"           # "0" = silenciado
 CLAVE_GOOGLE_CALENDARIOS = "minion_google_calendarios_v1"   # calendarios que ella quiere ver
 MINIMO = 5.0  # las barras nunca bajan de aquí: el Minion no "muere"
 
@@ -370,6 +374,7 @@ class Bocadillo:
     def __init__(self, actualizar):
         self.actualizar = actualizar
         self._id = 0
+        self.al_decir = None      # función(texto) que lee el mensaje en voz alta
         self.texto = ft.Text(
             "", size=19, weight=ft.FontWeight.BOLD, color="#2B2B2B",
             text_align=ft.TextAlign.CENTER,
@@ -391,6 +396,11 @@ class Bocadillo:
         """Escribe el mensaje letra a letra y lo deja visible un rato."""
         self._id += 1
         mi_id = self._id
+        if self.al_decir:
+            try:
+                self.al_decir(mensaje)
+            except Exception:
+                pass
         self.texto.value = ""
         self.control.opacity = 1
         self.actualizar()
@@ -533,6 +543,33 @@ async def main(page: ft.Page):
 
     # --- piezas ---
     bocadillo = Bocadillo(actualizar)
+
+    # --- voz de Bob (ver voz.py y web_overrides/voz.js) ---
+    voz_id = await leer_texto(CLAVE_VOZ_ID)
+    if not voz_id:
+        voz_id = uuid.uuid4().hex
+        await guardar_texto(CLAVE_VOZ_ID, voz_id)
+    voz_on = {"si": (await leer_texto(CLAVE_VOZ_ACTIVA)) != "0"}
+
+    def hablar(texto):
+        if voz_on["si"]:
+            voz.hablar(voz_id, texto)
+
+    bocadillo.al_decir = hablar
+
+    boton_voz = ft.IconButton(
+        ft.Icons.VOLUME_UP if voz_on["si"] else ft.Icons.VOLUME_OFF,
+        tooltip="Voz de Bob (activar / silenciar)", icon_size=22)
+
+    async def alternar_voz(e):
+        voz_on["si"] = not voz_on["si"]
+        boton_voz.icon = ft.Icons.VOLUME_UP if voz_on["si"] else ft.Icons.VOLUME_OFF
+        await guardar_texto(CLAVE_VOZ_ACTIVA, "1" if voz_on["si"] else "0")
+        page.update()
+        if voz_on["si"]:
+            voz.hablar(voz_id, "¡Bello!")
+
+    boton_voz.on_click = alternar_voz
     efectos = EfectoClima()
 
     barras = {}
@@ -582,7 +619,9 @@ async def main(page: ft.Page):
 
     cabecera = ft.Container(
         content=ft.Row(
-            [ft.Column([reloj, fecha_txt], spacing=0), chip_clima],
+            [ft.Column([reloj, fecha_txt], spacing=0),
+             ft.Row([boton_voz, chip_clima], spacing=0,
+                    vertical_alignment=ft.CrossAxisAlignment.START)],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.START,
         ),
@@ -612,6 +651,7 @@ async def main(page: ft.Page):
         fondo.gradient = degradado
         reloj.color = color_texto
         fecha_txt.color = color_texto
+        boton_voz.icon_color = color_texto
         chip_icono.color = color_texto
         chip_texto.color = color_texto
         for ic in iconos_barra:
@@ -1420,6 +1460,7 @@ async def main(page: ft.Page):
         return {"estado": frases_estado[estado.humor], "fechas": fechas, "tiempo": tiempo}
 
     async def bob_dice_del_chat(texto):
+        hablar(texto)
         page.run_task(minion.rebotar, 1)
 
     pantalla_chat = chat.PantallaChat(

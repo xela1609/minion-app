@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 import avisos
 import config
+import voz
 
 
 def crear_app(main, no_cdn=None):
@@ -20,6 +21,10 @@ def crear_app(main, no_cdn=None):
         tareas.append(asyncio.create_task(avisos.bucle_diario()))
 
     app = ff.FastAPI(on_startup=[al_arrancar])
+
+    @app.get("/api/voz/pendiente")
+    async def voz_pendiente(id: str = ""):
+        return voz.pendientes(id)
 
     @app.get("/api/push/clave")
     async def clave():
