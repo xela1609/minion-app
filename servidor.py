@@ -26,6 +26,16 @@ def crear_app(main, no_cdn=None):
     async def voz_pendiente(id: str = ""):
         return voz.pendientes(id)
 
+    @app.post("/api/voz/oido")
+    async def voz_oido(peticion: Request):
+        try:
+            d = await peticion.json()
+            voz.recibir(str(d.get("id", "")), str(d.get("texto", "")),
+                        str(d.get("estado", "")), str(d.get("error", "")))
+        except Exception:
+            return JSONResponse({"ok": False}, 400)
+        return {"ok": True}
+
     @app.get("/api/push/clave")
     async def clave():
         return {"clave": avisos.clave_publica(), "activo": avisos.configurado()}

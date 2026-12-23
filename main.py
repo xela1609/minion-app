@@ -551,8 +551,11 @@ async def main(page: ft.Page):
         await guardar_texto(CLAVE_VOZ_ID, voz_id)
     voz_on = {"si": (await leer_texto(CLAVE_VOZ_ACTIVA)) != "0"}
 
+    conv = {"on": False}           # conversación por voz activa (micrófono + voz de Bob)
+    voz.conversacion(voz_id, False)  # al abrir la app nunca debe quedar el micrófono encendido
+
     def hablar(texto):
-        if voz_on["si"]:
+        if voz_on["si"] or conv["on"]:
             voz.hablar(voz_id, texto)
 
     bocadillo.al_decir = hablar
@@ -1469,6 +1472,50 @@ async def main(page: ft.Page):
     )
     await pantalla_chat.cargar()
 
+    # --- conversación por voz: ella habla, Bob contesta en voz alta y vuelve a escuchar ---
+    MOTIVOS_MICRO = {
+        "not-allowed": "No me dejan usar el micrófono. Permítelo en los ajustes del navegador, o usa el 🎤 del teclado.",
+        "service-not-allowed": "Este móvil no deja usar el micrófono desde la app instalada. Usa el 🎤 del teclado.",
+        "no-soportado": "Este navegador no sabe escuchar. Usa el 🎤 del teclado para dictar.",
+        "audio-capture": "No encuentro el micrófono.",
+        "network": "Sin conexión para reconocer la voz.",
+    }
+
+    async def parar_conversacion(fallo=""):
+        conv["on"] = False
+        voz.conversacion(voz_id, False)
+        pantalla_chat.poner_conversacion(False)
+        if fallo:
+            texto = MOTIVOS_MICRO.get(fallo, f"No pude usar el micrófono ({fallo}). Usa el 🎤 del teclado.")
+            pantalla_chat.lista.controls.insert(0, pantalla_chat._burbuja("bob", texto))
+            page.update()
+
+    async def bucle_conversacion():
+        while conv["on"]:
+            fallo = voz.tomar_fallo(voz_id)
+            if fallo:
+                await parar_conversacion(fallo)
+                return
+            for texto in voz.tomar_oido(voz_id):
+                pantalla_chat.poner_estado_voz("Bob está pensando...")
+                await pantalla_chat.enviar_texto(texto)
+            if pantalla_chat.ocupado:
+                pantalla_chat.poner_estado_voz("Bob está pensando...")
+            elif voz.esta_escuchando(voz_id):
+                pantalla_chat.poner_estado_voz("Te escucho... háblame")
+            else:
+                pantalla_chat.poner_estado_voz("Un momento...")
+            await asyncio.sleep(0.4)
+
+    async def alternar_conversacion(activo):
+        conv["on"] = activo
+        voz.conversacion(voz_id, activo)
+        if activo:
+            pantalla_chat.poner_estado_voz("Preparando el micrófono...")
+            page.run_task(bucle_conversacion)
+
+    pantalla_chat.al_conversar = alternar_conversacion
+
     pantalla_recuerdos = PantallaRecuerdos(page, reloj.color)
 
     def mostrar_fechas():
@@ -1493,6 +1540,8 @@ async def main(page: ft.Page):
 
     def cambiar_pantalla(e):
         detener_juego()
+        if e.control.selected_index != 3 and conv["on"]:
+            page.run_task(parar_conversacion)    # al salir del chat se apaga el micrófono
         if e.control.selected_index == 0:
             sesion["pantalla"] = 0
             cuerpo.content = pantalla_minion

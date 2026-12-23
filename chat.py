@@ -273,6 +273,8 @@ class PantallaChat:
         self.contexto_fn = contexto_fn
         self.color = color
         self.al_hablar = al_hablar
+        self.al_conversar = None       # async función(activo): enciende/apaga la conversación por voz
+        self.conversando = False
         self.historial = []
         self.memoria = ""
         self.mensajes_desde_resumen = 0
@@ -286,16 +288,25 @@ class PantallaChat:
         # Por eso los controles van en orden inverso (el más nuevo es el primero).
         self.lista = ft.ListView(expand=True, spacing=8, reverse=True,
                                  padding=ft.Padding.symmetric(horizontal=10, vertical=6))
-        self.caja = ft.TextField(hint_text="Escríbele a Bob... (o dicta con el 🎤 del teclado)", expand=True,
+        self.caja = ft.TextField(hint_text="Escríbele a Bob...", expand=True,
                                  border_radius=20, on_submit=self._enviar_click,
                                  shift_enter=True, autofocus=False)
         self.boton = ft.IconButton(icon=ft.Icons.SEND, on_click=self._enviar_click)
+        self.boton_mic = ft.IconButton(icon=ft.Icons.MIC, tooltip="Hablar con Bob (conversación por voz)",
+                                       on_click=self._mic_click)
+        self.estado_voz = ft.Text("", size=13, color=ft.Colors.WHITE, weight=ft.FontWeight.W_600)
+        self.fila_voz = ft.Container(
+            ft.Row([ft.Icon(ft.Icons.GRAPHIC_EQ, size=18, color=ft.Colors.WHITE), self.estado_voz],
+                   alignment=ft.MainAxisAlignment.CENTER, spacing=8),
+            bgcolor="#CC1E88E5", border_radius=16, padding=ft.Padding.symmetric(horizontal=12, vertical=6),
+            margin=ft.Margin.symmetric(horizontal=12), visible=False)
         self.control = ft.Column([
             ft.Container(height=14),
             ft.Text("Chat con Bob", size=26, weight=ft.FontWeight.BOLD, color=color),
             self.aviso,
             self.lista,
-            ft.Container(ft.Row([self.caja, self.boton], spacing=6),
+            self.fila_voz,
+            ft.Container(ft.Row([self.caja, self.boton_mic, self.boton], spacing=2),
                          padding=ft.Padding.symmetric(horizontal=12)),
             ft.Container(height=6),
         ], expand=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
@@ -348,6 +359,36 @@ class PantallaChat:
             )],
             alignment=ft.MainAxisAlignment.END if suya else ft.MainAxisAlignment.START,
         )
+
+    # ---------- conversación por voz ----------
+    async def _mic_click(self, e=None):
+        self.conversando = not self.conversando
+        self.poner_conversacion(self.conversando)
+        if self.al_conversar:
+            await self.al_conversar(self.conversando)
+
+    def poner_conversacion(self, activo, mensaje=""):
+        """Muestra u oculta el aviso de «te escucho» y cambia el botón del micrófono."""
+        self.conversando = activo
+        self.boton_mic.icon = ft.Icons.STOP_CIRCLE if activo else ft.Icons.MIC
+        self.boton_mic.icon_color = ft.Colors.RED_400 if activo else None
+        self.fila_voz.visible = activo
+        self.estado_voz.value = mensaje or ("Conversación por voz activada" if activo else "")
+        self.actualizar()
+
+    def poner_estado_voz(self, mensaje):
+        if self.conversando and self.estado_voz.value != mensaje:
+            self.estado_voz.value = mensaje
+            self.actualizar()
+
+    async def enviar_texto(self, texto):
+        """Envía como mensaje lo que ella ha dicho (espera si Bob aún está contestando)."""
+        for _ in range(240):
+            if not self.ocupado:
+                break
+            await asyncio.sleep(0.25)
+        self.caja.value = texto
+        await self._enviar_click()
 
     async def _enviar_click(self, e=None):
         texto = (self.caja.value or "").strip()
