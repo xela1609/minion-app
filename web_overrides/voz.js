@@ -20,11 +20,17 @@
     return "";
   }
 
+  // Reproductor único (la voz neuronal llega como mp3). En iPhone hay que "desbloquearlo" con un toque.
+  var reproductor = new Audio();
+  reproductor.preload = "auto";
+  var SILENCIO = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
   // iPhone/Safari solo deja hablar después de un toque del usuario: se "desbloquea" con el primero
   function desbloquear() {
     if (desbloqueado) return;
     desbloqueado = true;
     try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; sintesis.speak(u); } catch (e) {}
+    try { reproductor.src = SILENCIO; var p = reproductor.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
   }
   ["pointerdown", "touchend", "click", "keydown"].forEach(function (ev) {
     window.addEventListener(ev, desbloquear, { once: true, passive: true, capture: true });
@@ -79,18 +85,53 @@
   }
 
   // ---- Voz: leer en voz alta ----
-  function decir(texto, datos) {
-    pararEscucha();                       // Bob no debe oírse a sí mismo
+  var fila = [], reproduciendo = false;
+
+  function leerConVozMovil(texto, datos, listo) {
     var u = new SpeechSynthesisUtterance(texto);
     u.lang = datos.idioma || "es-ES";
     var voz = elegirVoz(u.lang);
     if (voz) u.voice = voz;
-    u.pitch = Math.max(0.1, Math.min(2, datos.tono || 1.8));       // agudo, como un Minion
-    u.rate = Math.max(0.5, Math.min(2, datos.velocidad || 1.1));
-    hablando++;
-    var fin = function () { hablando = Math.max(0, hablando - 1); };
-    u.onend = fin; u.onerror = fin;
+    u.pitch = Math.max(0.1, Math.min(2, datos.tono || 1.1));
+    u.rate = Math.max(0.5, Math.min(2, datos.velocidad || 1.05));
+    u.onend = listo; u.onerror = listo;
     sintesis.speak(u);
+  }
+
+  function leerItem(item, datos, listo) {
+    var acabado = false;
+    function fin() { if (acabado) return; acabado = true; clearTimeout(seguro); listo(); }
+    var seguro = setTimeout(fin, 60000);              // por si algo se cuelga
+    function respaldo() {                             // la voz neuronal falló: voz del móvil
+      if (acabado) return;
+      reproductor.onended = reproductor.onerror = null;
+      leerConVozMovil(item.texto, datos, fin);
+    }
+    if (datos.neuronal && item.audio) {
+      reproductor.onended = fin;
+      reproductor.onerror = respaldo;
+      reproductor.src = "/api/voz/audio?k=" + encodeURIComponent(item.audio);
+      var p = reproductor.play();
+      if (p && p.catch) p.catch(respaldo);
+    } else {
+      leerConVozMovil(item.texto, datos, fin);
+    }
+  }
+
+  function siguiente(datos) {
+    if (reproduciendo) return;
+    var item = fila.shift();
+    if (!item) { hablando = 0; return; }
+    reproduciendo = true; hablando = fila.length + 1;
+    pararEscucha();                                   // Bob no debe oírse a sí mismo
+    leerItem(item, datos, function () { reproduciendo = false; siguiente(datos); });
+  }
+
+  function decir(item, datos) {
+    if (typeof item === "string") item = { texto: item, audio: "" };
+    fila.push(item);
+    hablando = fila.length + (reproduciendo ? 1 : 0);
+    siguiente(datos);
   }
 
   var ocupado = false;
