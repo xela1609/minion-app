@@ -80,7 +80,8 @@ async def obtener_clima():
         try:
             crudo = await asyncio.to_thread(_pedir, config.LATITUD, config.LONGITUD)
             return interpretar(crudo)
-        except Exception:
+        except Exception as exc:
+            print("CLIMA ERROR:", repr(exc), flush=True)
             if intento < 2:
                 await asyncio.sleep(2 * (intento + 1))
     return None
