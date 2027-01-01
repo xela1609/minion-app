@@ -163,7 +163,7 @@ FRASE_INTRO = "Zzz... (tócame para despertarme)"
 # --- Voz de Bob ---
 # Voz neuronal (suena a persona): la genera el servidor con edge-tts (gratis, sin clave).
 # Si falla o la desactivas, Bob usa la voz del propio móvil (más robótica).
-VOZ_NEURAL = False
+VOZ_NEURAL = True
 VOZ_NEURAL_VOZ = "es-ES-AlvaroNeural"   # otras: es-ES-ElviraNeural (mujer), es-MX-JorgeNeural, es-AR-TomasNeural
 VOZ_NEURAL_TONO = "+0Hz"                # "+8Hz" un poco más agudo, "-8Hz" más grave
 VOZ_NEURAL_VELOCIDAD = "+5%"            # "+0%" normal
