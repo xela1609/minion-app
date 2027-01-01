@@ -251,3 +251,26 @@ def pendientes(dispositivo):
         "idioma": getattr(config, "VOZ_IDIOMA", "es-ES"),
         "conversacion": _conversando.get(dispositivo, False),
     }
+
+
+async def probar(motor, texto):
+    """Prueba aislada de un motor ('edge' o 'eleven'). Devuelve (bytes|None, mensaje)."""
+    texto = limpiar(texto) or "Hola Brujita, soy Bob. ¿Me oyes bien?"
+    try:
+        if motor == "eleven":
+            if not eleven_configurado():
+                return None, "ElevenLabs no está configurado (faltan ELEVEN_API_KEY / ELEVEN_VOICE_ID)"
+            return await asyncio.to_thread(_eleven_sync, texto), "ok"
+        import edge_tts
+        comunicar = edge_tts.Communicate(
+            texto, getattr(config, "VOZ_NEURAL_VOZ", "es-ES-AlvaroNeural"),
+            rate=getattr(config, "VOZ_NEURAL_VELOCIDAD", "+0%"),
+            pitch=getattr(config, "VOZ_NEURAL_TONO", "+0Hz"))
+        trozos = []
+        async for c in comunicar.stream():
+            if c.get("type") == "audio":
+                trozos.append(c["data"])
+        datos = b"".join(trozos)
+        return (datos or None), ("ok" if datos else "audio vacío")
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"

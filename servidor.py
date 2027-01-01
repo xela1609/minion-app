@@ -33,6 +33,20 @@ def crear_app(main, no_cdn=None):
             return Response(status_code=404)
         return Response(datos, media_type="audio/mpeg", headers={"Cache-Control": "max-age=3600"})
 
+    @app.get("/api/voz/prueba")
+    async def voz_prueba(motor: str = "", texto: str = ""):
+        if motor not in ("edge", "eleven"):
+            return Response(
+                "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<body style='font:20px sans-serif;padding:20px'><h3>Prueba de voz</h3>"
+                "<p><a href='?motor=edge'>Probar edge-tts</a></p>"
+                "<p><a href='?motor=eleven'>Probar ElevenLabs</a></p>",
+                media_type="text/html")
+        datos, msg = await voz.probar(motor, texto)
+        if not datos:
+            return Response(f"Fallo en {motor}: {msg}", status_code=500, media_type="text/plain; charset=utf-8")
+        return Response(datos, media_type="audio/mpeg")
+
     @app.post("/api/voz/oido")
     async def voz_oido(peticion: Request):
         try:
