@@ -6,3 +6,4 @@ starlette==0.46.2
 uvicorn==0.54.0
 pywebpush==2.0.3
 pillow>=10
+edge-tts==7.4.2

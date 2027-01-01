@@ -5,7 +5,7 @@ import os
 import flet as ft
 import flet_web.fastapi as ff
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 import avisos
 import config
@@ -25,6 +25,13 @@ def crear_app(main, no_cdn=None):
     @app.get("/api/voz/pendiente")
     async def voz_pendiente(id: str = ""):
         return voz.pendientes(id)
+
+    @app.get("/api/voz/audio")
+    async def voz_audio(k: str = ""):
+        datos = await voz.audio(k)
+        if not datos:
+            return Response(status_code=404)
+        return Response(datos, media_type="audio/mpeg", headers={"Cache-Control": "max-age=3600"})
 
     @app.post("/api/voz/oido")
     async def voz_oido(peticion: Request):

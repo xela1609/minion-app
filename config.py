@@ -160,9 +160,24 @@ FRASE_DORMIR = "Buenas noches, {ella}... Zzz..."
 FRASE_DESPERTAR = "¡Buenos días! ¡Papoi!"
 FRASE_INTRO = "Zzz... (tócame para despertarme)"
 
-# --- Voz de Bob (la voz del propio móvil, con el tono subido) ---
-VOZ_TONO = 1.8          # 0.1 grave ... 2 muy agudo (1.8 suena a Minion)
-VOZ_VELOCIDAD = 1.12    # 1 normal; más alto, más rápido
+# --- Voz de Bob ---
+# Voz neuronal (suena a persona): la genera el servidor con edge-tts (gratis, sin clave).
+# Si falla o la desactivas, Bob usa la voz del propio móvil (más robótica).
+VOZ_NEURAL = True
+VOZ_NEURAL_VOZ = "es-ES-AlvaroNeural"   # otras: es-ES-ElviraNeural (mujer), es-MX-JorgeNeural, es-AR-TomasNeural
+VOZ_NEURAL_TONO = "+0Hz"                # "+8Hz" un poco más agudo, "-8Hz" más grave
+VOZ_NEURAL_VELOCIDAD = "+5%"            # "+0%" normal
+# ElevenLabs (opcional, la mejor calidad): si pones la clave, se usa PRIMERO y, si falla o se acaban los
+# créditos, Bob sigue con edge-tts y luego con la voz del móvil. La clave NO va aquí: ponla en la
+# variable de entorno ELEVEN_API_KEY (Render) o en config_local.py.
+ELEVEN_API_KEY = ""
+ELEVEN_VOICE_ID = ""                        # el "Voice ID" de la voz que elijas en tu cuenta de ElevenLabs
+ELEVEN_MODELO = "eleven_flash_v2_5"         # entiende español y gasta la mitad de créditos que multilingual_v2
+ELEVEN_MAX_CARACTERES_DIA = 400             # tope diario para no gastar los 10.000 créditos del plan gratis
+ELEVEN_URL = "https://api.elevenlabs.io"
+# Respaldo con la voz del móvil (0.1 grave ... 2 agudo; 1 = normal)
+VOZ_TONO = 1.1
+VOZ_VELOCIDAD = 1.05
 VOZ_IDIOMA = "es-ES"
 
 # ------------------------------------------------------------------
@@ -178,9 +193,10 @@ except ImportError:
     pass
 
 for _nombre in ("GOOGLE_SCRIPT_URL", "GOOGLE_SCRIPT_CLAVE", "CHAT_API_URL", "CHAT_API_KEY",
-                "CHAT_MODELO", "CHAT_PERSONALIDAD_EXTRA", "NOMBRE_ELLA", "CIUDAD"):
+                "CHAT_MODELO", "CHAT_PERSONALIDAD_EXTRA", "NOMBRE_ELLA", "CIUDAD",
+                "ELEVEN_API_KEY", "ELEVEN_VOICE_ID", "ELEVEN_MODELO"):
     if _os.environ.get(_nombre):
         globals()[_nombre] = _os.environ[_nombre]
-for _nombre in ("LATITUD", "LONGITUD"):
+for _nombre in ("LATITUD", "LONGITUD", "ELEVEN_MAX_CARACTERES_DIA"):
     if _os.environ.get(_nombre):
         globals()[_nombre] = float(_os.environ[_nombre])
