@@ -30,8 +30,6 @@ _tareas = {}                   # clave -> tarea que está generando el audio
 _fallos_seguidos = 0
 _pausa_hasta = 0.0             # si la voz neuronal falla varias veces seguidas, se aparca un rato
 _MAX_AUDIOS = 80
-_eleven_pausa_hasta = 0.0      # si ElevenLabs falla (clave mala, sin créditos...), se aparca un rato
-_eleven_gasto = {"dia": None, "letras": 0}
 _CADUCA = 60                   # una frase que nadie recogió en un minuto se descarta
 _MAX = 12
 _SIN_ADORNOS = re.compile("[\U00010000-\U0010ffff\u2600-\u27bf\u2b50\ufe0f\u200d*_#`~]")
@@ -66,62 +64,6 @@ def limpiar(texto):
     return t[:400]
 
 
-def eleven_configurado():
-    return bool(getattr(config, "ELEVEN_API_KEY", "").strip() and getattr(config, "ELEVEN_VOICE_ID", "").strip())
-
-
-def _eleven_disponible(texto):
-    """¿Se puede gastar ElevenLabs en esta frase? (clave puesta, no aparcado, dentro del tope diario)."""
-    if not eleven_configurado() or time.time() < _eleven_pausa_hasta:
-        return False
-    hoy = date.today().isoformat()
-    if _eleven_gasto["dia"] != hoy:
-        _eleven_gasto.update(dia=hoy, letras=0)
-    return _eleven_gasto["letras"] + len(texto) <= int(getattr(config, "ELEVEN_MAX_CARACTERES_DIA", 400))
-
-
-def _eleven_sync(texto):
-    """Pide el mp3 a ElevenLabs (bloqueante: se llama desde un hilo). Lanza ValueError con el motivo."""
-    url = (getattr(config, "ELEVEN_URL", "https://api.elevenlabs.io").rstrip("/")
-           + "/v1/text-to-speech/" + config.ELEVEN_VOICE_ID.strip())
-    modelo = getattr(config, "ELEVEN_MODELO", "eleven_flash_v2_5")
-    datos_json = {"text": texto, "model_id": modelo}
-    if "flash" in modelo or "turbo" in modelo:     # multilingual_v2 no admite language_code
-        datos_json["language_code"] = "es"
-    cuerpo = json.dumps(datos_json).encode("utf-8")
-    peticion = urllib.request.Request(url, data=cuerpo, method="POST", headers={
-        "xi-api-key": config.ELEVEN_API_KEY.strip(), "Content-Type": "application/json",
-        "Accept": "audio/mpeg"})
-    try:
-        with urllib.request.urlopen(peticion, timeout=20) as r:
-            datos = r.read()
-    except urllib.error.HTTPError as e:
-        detalle = ""
-        try:
-            detalle = e.read().decode("utf-8", "ignore")[:200]
-        except Exception:
-            pass
-        raise ValueError(f"ElevenLabs respondió {e.code}: {detalle}") from e
-    if not datos:
-        raise ValueError("ElevenLabs devolvió un audio vacío")
-    return datos
-
-
-async def _generar_eleven(texto):
-    """Audio con ElevenLabs, o None (y se aparca un rato) si falla."""
-    global _eleven_pausa_hasta
-    try:
-        datos = await asyncio.to_thread(_eleven_sync, texto)
-        _eleven_gasto["letras"] += len(texto)
-        return datos
-    except Exception as e:
-        log.warning("ElevenLabs falló: %s", e)
-        texto_error = str(e)
-        # clave mala / sin créditos / demasiadas peticiones: no insistir en un buen rato
-        _eleven_pausa_hasta = time.time() + (3600 if any(c in texto_error for c in ("401", "402", "403", "429", "quota")) else 300)
-        return None
-
-
 def neuronal_activo():
     return bool(getattr(config, "VOZ_NEURAL", True)) and time.time() >= _pausa_hasta
 
@@ -134,14 +76,6 @@ def _clave(texto):
 async def _generar(clave, texto):
     """Genera el mp3 con edge-tts. Devuelve bytes o None si falla."""
     global _fallos_seguidos, _pausa_hasta
-    if _eleven_disponible(texto):
-        datos = await _generar_eleven(texto)
-        if datos:
-            _audios[clave] = datos
-            while len(_audios) > _MAX_AUDIOS:
-                _audios.popitem(last=False)
-            _tareas.pop(clave, None)
-            return datos
     try:
         import edge_tts
         comunicar = edge_tts.Communicate(
@@ -244,28 +178,33 @@ def pendientes(dispositivo):
     ahora = time.time()
     cola = _cola.pop(dispositivo, [])
     return {
-        "dichos": [{"texto": t, "audio": k} for h, t, k in cola if ahora - h <= _CADUCA],
+        # "dichos" sigue siendo una lista de textos (compatible con cualquier voz.js, vieja o nueva);
+        # las claves de sus audios van aparte, en el mismo orden.
+        "dichos": [t for h, t, k in cola if ahora - h <= _CADUCA],
+        "audios": [k for h, t, k in cola if ahora - h <= _CADUCA],
         "neuronal": neuronal_activo(),
         "tono": float(getattr(config, "VOZ_TONO", 1.8)),
         "velocidad": float(getattr(config, "VOZ_VELOCIDAD", 1.12)),
         "idioma": getattr(config, "VOZ_IDIOMA", "es-ES"),
+        "voz_movil": getattr(config, "VOZ_MOVIL_NOMBRE", ""),
         "conversacion": _conversando.get(dispositivo, False),
     }
 
 
-async def probar(motor, texto):
-    """Prueba aislada de un motor ('edge' o 'eleven'). Devuelve (bytes|None, mensaje)."""
+_RE_VOZ = re.compile(r"^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$")
+_RE_TONO = re.compile(r"^[+-]\d{1,3}Hz$")
+_RE_VEL = re.compile(r"^[+-]\d{1,3}%$")
+
+
+async def probar(motor, texto, voz_edge="", tono="", velocidad=""):
+    """Prueba aislada de edge-tts, con ajustes opcionales. Devuelve (bytes|None, mensaje)."""
     texto = limpiar(texto) or "Hola Brujita, soy Bob. ¿Me oyes bien?"
     try:
-        if motor == "eleven":
-            if not eleven_configurado():
-                return None, "ElevenLabs no está configurado (faltan ELEVEN_API_KEY / ELEVEN_VOICE_ID)"
-            return await asyncio.to_thread(_eleven_sync, texto), "ok"
         import edge_tts
-        comunicar = edge_tts.Communicate(
-            texto, getattr(config, "VOZ_NEURAL_VOZ", "es-ES-AlvaroNeural"),
-            rate=getattr(config, "VOZ_NEURAL_VELOCIDAD", "+0%"),
-            pitch=getattr(config, "VOZ_NEURAL_TONO", "+0Hz"))
+        voz_edge = voz_edge if _RE_VOZ.match(voz_edge or "") else getattr(config, "VOZ_NEURAL_VOZ", "es-ES-AlvaroNeural")
+        tono = tono if _RE_TONO.match(tono or "") else getattr(config, "VOZ_NEURAL_TONO", "+0Hz")
+        velocidad = velocidad if _RE_VEL.match(velocidad or "") else getattr(config, "VOZ_NEURAL_VELOCIDAD", "+0%")
+        comunicar = edge_tts.Communicate(texto, voz_edge, rate=velocidad, pitch=tono)
         trozos = []
         async for c in comunicar.stream():
             if c.get("type") == "audio":

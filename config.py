@@ -165,20 +165,13 @@ FRASE_INTRO = "Zzz... (tócame para despertarme)"
 # Si falla o la desactivas, Bob usa la voz del propio móvil (más robótica).
 VOZ_NEURAL = True
 VOZ_NEURAL_VOZ = "es-ES-AlvaroNeural"   # otras: es-ES-ElviraNeural (mujer), es-MX-JorgeNeural, es-AR-TomasNeural
-VOZ_NEURAL_TONO = "+0Hz"                # "+8Hz" un poco más agudo, "-8Hz" más grave
-VOZ_NEURAL_VELOCIDAD = "+5%"            # "+0%" normal
-# ElevenLabs (opcional, la mejor calidad): si pones la clave, se usa PRIMERO y, si falla o se acaban los
-# créditos, Bob sigue con edge-tts y luego con la voz del móvil. La clave NO va aquí: ponla en la
-# variable de entorno ELEVEN_API_KEY (Render) o en config_local.py.
-ELEVEN_API_KEY = ""
-ELEVEN_VOICE_ID = ""                        # el "Voice ID" de la voz que elijas en tu cuenta de ElevenLabs
-ELEVEN_MODELO = "eleven_flash_v2_5"         # entiende español y gasta la mitad de créditos que multilingual_v2
-ELEVEN_MAX_CARACTERES_DIA = 400             # tope diario para no gastar los 10.000 créditos del plan gratis
-ELEVEN_URL = "https://api.elevenlabs.io"
+VOZ_NEURAL_TONO = "+573Hz"               # el que elegiste en el probador
+VOZ_NEURAL_VELOCIDAD = "+19%"
 # Respaldo con la voz del móvil (0.1 grave ... 2 agudo; 1 = normal)
 VOZ_TONO = 1.1
 VOZ_VELOCIDAD = 1.05
 VOZ_IDIOMA = "es-ES"
+VOZ_MOVIL_NOMBRE = ""                       # nombre (o parte) de la voz del móvil a usar; vacío = la primera en español. Míralo en /api/voz/prueba
 
 # ------------------------------------------------------------------
 # Datos privados: se leen de config_local.py (en tu PC) o de variables de entorno (en el servidor).
@@ -194,9 +187,12 @@ except ImportError:
 
 for _nombre in ("GOOGLE_SCRIPT_URL", "GOOGLE_SCRIPT_CLAVE", "CHAT_API_URL", "CHAT_API_KEY",
                 "CHAT_MODELO", "CHAT_PERSONALIDAD_EXTRA", "NOMBRE_ELLA", "CIUDAD",
-                "ELEVEN_API_KEY", "ELEVEN_VOICE_ID", "ELEVEN_MODELO"):
+                "VOZ_NEURAL_VOZ", "VOZ_NEURAL_TONO", "VOZ_NEURAL_VELOCIDAD", "VOZ_MOVIL_NOMBRE", "VOZ_IDIOMA"):
     if _os.environ.get(_nombre):
         globals()[_nombre] = _os.environ[_nombre]
-for _nombre in ("LATITUD", "LONGITUD", "ELEVEN_MAX_CARACTERES_DIA"):
+for _nombre in ("LATITUD", "LONGITUD", "VOZ_TONO", "VOZ_VELOCIDAD"):
     if _os.environ.get(_nombre):
         globals()[_nombre] = float(_os.environ[_nombre])
+for _nombre in ("VOZ_NEURAL",):       # interruptores: 1/0, si/no, true/false
+    if _os.environ.get(_nombre):
+        globals()[_nombre] = _os.environ[_nombre].strip().lower() in ("1", "true", "si", "sí", "yes", "on")
